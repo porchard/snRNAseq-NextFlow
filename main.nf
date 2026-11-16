@@ -271,25 +271,26 @@ process cellbender {
 
     cpus 1
     memory '40 GB'
-    publishDir "${params.results}/cellbender"
-    container 'docker://porchard/cellbender:0.3.0'
+    publishDir "${params.results}/cellbender/learning-rate-${learning_rate}"
+    container 'docker://porchard/cellbender:0.4.0'
     time '72h'
     errorStrategy 'ignore'
 
     input:
     tuple val(library), val(genome), path(solo_out)
+    each learning_rate
 
     output:
     path("${library}*")
     path("${library}*.h5"), emit: h5_files
-    tuple val(library), val(genome), path("${library}-${genome}.cellbender_FPR_0.05_metrics.csv"), emit: metrics
+    tuple val(library), val(genome), path("${library}-${genome}.cellbender_FPR_0.05_metrics.csv"), val(learning_rate), emit: metrics
 
     """
     cp ${solo_out}/GeneFull_ExonOverIntron/raw/matrix.mtx matrix.mtx
     cp ${solo_out}/GeneFull_ExonOverIntron/raw/features.tsv genes.tsv
     cp ${solo_out}/GeneFull_ExonOverIntron/raw/barcodes.tsv barcodes.tsv
 
-    cellbender remove-background --cuda --epochs 150 --fpr 0.01 0.05 0.1 --input . --output ./${library}-${genome}.cellbender.h5
+    cellbender remove-background --cuda --epochs 150 --fpr 0.01 0.05 0.1 --learning-rate ${learning_rate} --input . --output ./${library}-${genome}.cellbender.h5
     cp .command.log ${library}-${genome}.log
     """
 
@@ -298,14 +299,14 @@ process cellbender {
 
 process emptyDrops {
 
-    publishDir "${params.results}/emptyDrops"
+    publishDir "${params.results}/emptyDrops/cellbender-learning-rate-${learning_rate}"
     container 'docker://porchard/dropletutils:20241202'
     time '1h'
     errorStrategy 'ignore'
     memory '5 GB'
 
     input:
-    tuple val(library), val(genome), path(solo_out), path(cellbender_metrics)
+    tuple val(library), val(genome), path(solo_out), path(cellbender_metrics), val(learning_rate)
 
     output:
     path("${library}-${genome}.knee.txt")
@@ -344,7 +345,7 @@ process make_bigwigs {
     publishDir "${params.results}/bigwig"
     memory '20 GB'
     time '24h'
-    container 'library://porchard/default/general:20220107'
+    container 'docker://porchard/kentutils:20261111'
     tag "${library} ${genome}"
 
     input:
@@ -395,7 +396,7 @@ workflow {
     qc(starsolo_out.for_qc) | plot_qc
     quantify_whitelist_matching(starsolo_out.for_prune.combine(whitelist)).toSortedList() | plot_whitelist_matching
     interactive_barcode_rank_plot(starsolo_out.solo_out)
-    cellbender_out = cellbender(starsolo_out.solo_out)
+    cellbender_out = cellbender(starsolo_out.solo_out, ['0.0001', '0.00001'])
 
     starsolo_out.solo_out.combine(cellbender_out.metrics, by: [0,1]) | emptyDrops
 
