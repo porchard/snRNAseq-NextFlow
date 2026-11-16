@@ -1,7 +1,6 @@
 #!/usr/bin/env nextflow
 
 nextflow.enable.dsl=2
-IONICE = 'ionice -c2 -n7'
 
 def get_star_index (genome) {
 	return(params.star_index[genome])
@@ -34,7 +33,7 @@ process starsolo {
     memory { 70.GB + (30.GB * task.attempt) }
     cpus 10
     tag "${library}-${genome}"
-    container 'library://porchard/default/star:2.7.10a'
+    container 'docker://porchard/star:2.7.10a'
     maxRetries 3
     time '48h'
 
@@ -56,7 +55,7 @@ process starsolo {
     fastq_2 = params.chemistry == 'GEX5' ? insert_fastq : barcode_fastq
 
     """
-    ${IONICE} STAR --soloBarcodeReadLength 0 --runThreadN 10 --outFileNamePrefix ${library}-${genome}. --genomeLoad NoSharedMemory --runRNGseed 789727 --readFilesCommand gunzip -c --outSAMattributes NH HI nM AS CR CY CB UR UY UB sM GX GN --genomeDir ${get_star_index(genome)} --outSAMtype BAM SortedByCoordinate --limitBAMsortRAM ${30000000000 + (10000000000 * task.attempt)} --outBAMsortingBinsN 200 --outSAMunmapped Within KeepPairs --sjdbGTFfile ${get_gtf(genome)} --soloType CB_UMI_Simple --soloUMIlen $soloUMIlen --soloFeatures GeneFull_ExonOverIntron GeneFull GeneFull_Ex50pAS Gene SJ --soloMultiMappers Uniform PropUnique EM Rescue --soloUMIfiltering MultiGeneUMI --soloCBmatchWLtype 1MM_multi_pseudocounts --soloCellFilter None --soloCBwhitelist ${params['barcode-whitelist']} --clip5pNbases ${clip5pNbases} --soloBarcodeMate ${soloBarcodeMate} --readFilesIn ${fastq_1.join(',')} ${fastq_2.join(',')}
+    STAR --soloBarcodeReadLength 0 --runThreadN 10 --outFileNamePrefix ${library}-${genome}. --genomeLoad NoSharedMemory --runRNGseed 789727 --readFilesCommand gunzip -c --outSAMattributes NH HI nM AS CR CY CB UR UY UB sM GX GN --genomeDir ${get_star_index(genome)} --outSAMtype BAM SortedByCoordinate --limitBAMsortRAM ${30000000000 + (10000000000 * task.attempt)} --outBAMsortingBinsN 200 --outSAMunmapped Within KeepPairs --sjdbGTFfile ${get_gtf(genome)} --soloType CB_UMI_Simple --soloUMIlen $soloUMIlen --soloFeatures GeneFull_ExonOverIntron GeneFull GeneFull_Ex50pAS Gene SJ --soloMultiMappers Uniform PropUnique EM Rescue --soloUMIfiltering MultiGeneUMI --soloCBmatchWLtype 1MM_multi_pseudocounts --soloCellFilter None --soloCBwhitelist ${params['barcode-whitelist']} --clip5pNbases ${clip5pNbases} --soloBarcodeMate ${soloBarcodeMate} --readFilesIn ${fastq_1.join(',')} ${fastq_2.join(',')}
     find ${library}-${genome}.Solo.out -type d -exec chmod 755 {} +
     find ${library}-${genome}.Solo.out -type f -exec chmod 644 {} +
     """
@@ -67,7 +66,7 @@ process starsolo {
 process star_multiqc {
 
     publishDir "${params.results}/multiqc/star"
-    container 'library://porchard/default/general:20220107'
+    container 'docker://multiqc/multiqc:v1.35'
     memory '4 GB'
     cpus 1
     time '2h'
@@ -90,7 +89,7 @@ process prune {
 
     publishDir "${params.results}/prune"
     tag "${library}-${genome}"
-    container 'library://porchard/default/general:20220107'
+    container 'docker://porchard/samtools:1.25'
     memory '2 GB'
     cpus 1
     time '5h'
@@ -105,7 +104,7 @@ process prune {
     flags = params.chemistry == 'GEX5' ? '-f 3 -F 256 -F 2048' : '-F 4 -F 256 -F 2048'
 
     """
-    ${IONICE} samtools view -h -b -q 255 ${flags} $bam > ${library}-${genome}.before-dedup.bam && samtools index ${library}-${genome}.before-dedup.bam
+    samtools view -h -b -q 255 ${flags} $bam > ${library}-${genome}.before-dedup.bam && samtools index ${library}-${genome}.before-dedup.bam
     """
 
 }
@@ -115,7 +114,7 @@ process fastqc {
 
     publishDir "${params.results}/fastqc"
     tag "${library} ${readgroup}"
-    container 'library://porchard/default/general:20220107'
+    container 'docker://porchard/fastqc:0.13.0'
     memory '4 GB'
     cpus 1
     time '5h'
@@ -140,7 +139,7 @@ process fastqc {
 process fastq_multiqc {
 
     publishDir "${params.results}/multiqc/fastq"
-    container 'library://porchard/default/general:20220107'
+    container 'docker://multiqc/multiqc:v1.35'
     memory '4 GB'
     cpus 1
     time '5h'
@@ -164,7 +163,7 @@ process qc {
     memory '25 GB'
     publishDir "${params.results}/qc"
     tag "${library}-${genome}"
-    container 'docker.io/porchard/topmed_scrna_calculate_qc_metrics:20260615'
+    container 'docker://porchard/topmed_scrna_calculate_qc_metrics:20260615'
     cpus 1
     time '5h'
 
@@ -187,7 +186,7 @@ process plot_qc {
     memory '15 GB'
     publishDir "${params.results}/qc"
     tag "${library}-${genome}"
-    container 'library://porchard/default/dropkick:20220225'
+    container 'docker://porchard/pl_snrnaseq_pipeline:20261111'
     cpus 1
     time '5h'
 
@@ -208,7 +207,7 @@ process plot_qc {
 process quantify_whitelist_matching {
 
     tag "${library}-${genome}"
-    container 'library://porchard/default/general:20220107'
+    container 'docker://porchard/pl_snrnaseq_pipeline:20261111'
     memory '3 GB'
     time '5h'
 
@@ -228,7 +227,7 @@ process quantify_whitelist_matching {
 process plot_whitelist_matching {
 
     publishDir "${params.results}/barcode-whitelist-matching"
-    container 'docker://porchard/general:20241111'
+    container 'docker://porchard/pl_snrnaseq_pipeline:20261111'
     memory '5 GB'
     time '1h'
 
@@ -323,7 +322,7 @@ process make_bedgraphs {
 
     memory '20 GB'
     time '24h'
-    container 'library://porchard/default/general:20220107'
+    container 'docker://porchard/pl_snrnaseq_pipeline:20261111'
     tag "${library} ${genome}"
 
     input:
