@@ -313,7 +313,7 @@ process emptyDrops {
     path("${library}-${genome}.pass.txt")
 
     """
-    emptyDrops_wCellBender.R --donor ${library} --barcodeList ${solo_out}/GeneFull_ExonOverIntron/raw --cbMetrics ${cellbender_metrics} --lowerForKnee 100 --outKnee ${library}-${genome}.knee.txt --outPass ${library}-${genome}.pass.txt
+    emptyDrops_wCellBender.R --donor ${library} --barcodeList ${solo_out}/GeneFull_ExonOverIntron/raw --cbMetrics ${cellbender_metrics} --fdr 0.005 --outKnee ${library}-${genome}.knee.txt --outPass ${library}-${genome}.pass.txt
     """
 
 }
